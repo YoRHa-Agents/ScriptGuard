@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptGuard — Version History</title>
+  <meta name="description" content="ScriptGuard history demo with a NieR:Automata-inspired version browser for rollback and snapshot inspection.">
+  <meta property="og:title" content="ScriptGuard Demo — Version History">
+  <meta property="og:description" content="Inspect snapshots, preview retained versions, and simulate rollback actions in the ScriptGuard demo UI.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#d8cab0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo-mark"></div>
+      <h1>ScriptGuard</h1>
+      <span class="version">[ v0.1.0-dev ]</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html"><span class="nav-icon">[DX]</span> Dashboard</a>
+      <a href="files.html"><span class="nav-icon">[FL]</span> Files</a>
+      <a href="rules.html"><span class="nav-icon">[GD]</span> Rules</a>
+      <a href="history.html" class="active"><span class="nav-icon">[HX]</span> History</a>
+      <a href="deploy.html"><span class="nav-icon">[DP]</span> Deploy</a>
+      <a href="settings.html"><span class="nav-icon">[ST]</span> Settings</a>
+    </nav>
+    <div class="sidebar-footer">ScriptGuard &copy; 2026 YoRHa-Agents</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h2>Version History</h2>
+      <div class="topbar-actions">
+        <span class="system-indicator" id="system-indicator">[ MONITORING ]</span>
+        <select id="file-select" onchange="renderHistory()" style="padding: 6px 12px; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.85rem;">
+        </select>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- File Info Banner -->
+      <div class="card mb-4" id="file-info" style="display:none;">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <strong id="info-name" style="font-size: 1.05rem;"></strong>
+                <span id="info-status"></span>
+              </div>
+              <div class="mono text-sm text-muted mt-2" id="info-path"></div>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn btn-ghost btn-sm" onclick="rollbackLatest()">Rollback to Previous</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- History Table -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Snapshots</h3>
+          <span class="text-sm text-muted" id="version-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hash</th>
+                <th>Timestamp</th>
+                <th>Source</th>
+                <th>Size</th>
+                <th>Age</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="history-table"></tbody>
+          </table>
+        </div>
+        <div class="empty-state" id="no-history" style="display:none;">
+          <div class="empty-icon">🕐</div>
+          <p>Select a file to view its version history.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Content Preview Modal -->
+  <div class="modal-overlay" id="preview-modal">
+    <div class="modal" style="width: 640px;">
+      <div class="modal-header">
+        <h3 id="preview-title">Version Content</h3>
+        <button class="btn-icon" onclick="closeModal('preview-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-2 mb-4">
+          <div class="form-group">
+            <label>Hash</label>
+            <div class="mono text-sm" id="preview-hash"></div>
+          </div>
+          <div class="form-group">
+            <label>Timestamp</label>
+            <div class="text-sm" id="preview-time"></div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Content (simulated)</label>
+          <div class="code-block" id="preview-content" style="min-height: 120px;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('preview-modal')">Close</button>
+        <button class="btn btn-primary" id="preview-rollback-btn">Rollback to This Version</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rollback Confirm Modal -->
+  <div class="modal-overlay" id="rollback-modal">
+    <div class="modal" style="width: 420px;">
+      <div class="modal-header">
+        <h3>Confirm Rollback</h3>
+        <button class="btn-icon" onclick="closeModal('rollback-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>Rollback <strong id="rollback-file"></strong> to version <code id="rollback-hash" class="mono"></code>?</p>
+        <p class="text-sm text-muted mt-2">A pre-restore snapshot of the current file will be saved automatically.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('rollback-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="confirmRollback()">Rollback</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    let currentFile = null;
+    let rollbackInfo = { file: null, hash: null };
+
+    function init() {
+      const sel = document.getElementById("file-select");
+      const params = new URLSearchParams(window.location.search);
+      const preselect = params.get("file");
+      setSystemIndicator("system-indicator", "nominal");
+
+      sel.innerHTML = '<option value="">— Select a file —</option>' +
+        MockData.files.map(f =>
+          `<option value="${f.name}" ${f.name === preselect ? "selected" : ""}>${f.name} (${f.path})</option>`
+        ).join("");
+
+      if (preselect) renderHistory();
+    }
+
+    function renderHistory() {
+      const name = document.getElementById("file-select").value;
+      const tbody = document.getElementById("history-table");
+      const noHist = document.getElementById("no-history");
+      const info = document.getElementById("file-info");
+
+      if (!name) {
+        setSystemIndicator("system-indicator", "nominal");
+        tbody.innerHTML = "";
+        noHist.style.display = "";
+        info.style.display = "none";
+        document.getElementById("version-count").textContent = "";
+        return;
+      }
+
+      currentFile = name;
+      noHist.style.display = "none";
+      setSystemIndicator("system-indicator", "monitoring");
+
+      const file = MockData.files.find(f => f.name === name);
+      if (file) {
+        info.style.display = "";
+        document.getElementById("info-name").textContent = file.name;
+        document.getElementById("info-status").innerHTML = statusBadge(file.status);
+        document.getElementById("info-path").textContent = file.path;
+      }
+
+      const versions = MockData.history[name] || [];
+      document.getElementById("version-count").textContent = `${versions.length} versions`;
+
+      tbody.innerHTML = versions.map((v, i) => `
+        <tr>
+          <td><span class="mono">${v.hash}</span></td>
+          <td class="text-sm">${new Date(v.timestamp).toLocaleString()}</td>
+          <td>${sourceBadge(v.source)}</td>
+          <td class="text-sm text-muted">${formatBytes(v.size_bytes)}</td>
+          <td class="text-sm text-muted">${timeAgo(v.timestamp)}</td>
+          <td class="flex gap-2">
+            <button class="btn btn-ghost btn-sm" onclick="previewVersion('${name}', ${i})">View</button>
+            ${i > 0 ? `<button class="btn btn-ghost btn-sm" onclick="startRollback('${name}', '${v.hash}')">Rollback</button>` : '<span class="badge badge-success">Current</span>'}
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function previewVersion(name, idx) {
+      const v = MockData.history[name][idx];
+      const rule = MockData.rules.find(r => r.name === name);
+      document.getElementById("preview-title").textContent = `${name} @ ${v.hash}`;
+      document.getElementById("preview-hash").textContent = v.hash;
+      document.getElementById("preview-time").textContent = new Date(v.timestamp).toLocaleString();
+
+      const simContent = rule
+        ? `${rule.method === "redirect" ? (rule.wrapper || "") : (rule.content || "")}\n# --- Original file content (${v.size_bytes} bytes) ---\n# [binary/script content not shown in demo]`
+        : `# File content for hash ${v.hash}\n# Size: ${v.size_bytes} bytes\n# [content not shown in demo]`;
+      document.getElementById("preview-content").textContent = simContent;
+
+      document.getElementById("preview-rollback-btn").onclick = () => {
+        closeModal("preview-modal");
+        startRollback(name, v.hash);
+      };
+      document.getElementById("preview-modal").classList.add("open");
+    }
+
+    function startRollback(name, hash) {
+      rollbackInfo = { file: name, hash };
+      document.getElementById("rollback-file").textContent = name;
+      document.getElementById("rollback-hash").textContent = hash;
+      document.getElementById("rollback-modal").classList.add("open");
+    }
+
+    function rollbackLatest() {
+      if (!currentFile) return;
+      const versions = MockData.history[currentFile];
+      if (versions && versions.length > 1) {
+        startRollback(currentFile, versions[1].hash);
+      } else {
+        showToast("No previous version available", "warning");
+      }
+    }
+
+    function confirmRollback() {
+      closeModal("rollback-modal");
+      setSystemIndicator("system-indicator", "alert");
+      showToast(`Rolled back ${rollbackInfo.file} to ${rollbackInfo.hash}`, "success");
+
+      const versions = MockData.history[rollbackInfo.file];
+      if (versions) {
+        versions.unshift({
+          hash: rollbackInfo.hash,
+          timestamp: new Date().toISOString(),
+          source: "PreRestoreSnapshot",
+          size_bytes: versions[0]?.size_bytes || 0,
+        });
+      }
+      renderHistory();
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    init();
+    startSSESimulation();
+
+    document.addEventListener("sse-event", (e) => {
+      const evt = e.detail;
+      if (evt.kind === "RestoreCompleted") {
+        setSystemIndicator("system-indicator", "alert");
+        showToast(`Restored: ${evt.file}`, "warning");
+      }
+    });
+  </script>
+</body>
+</html>

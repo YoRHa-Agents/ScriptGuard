@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptGuard — Guard Rules</title>
+  <meta name="description" content="ScriptGuard guard rule editor demo with a NieR:Automata-inspired interface for wrapper and content injection rules.">
+  <meta property="og:title" content="ScriptGuard Demo — Guard Rules">
+  <meta property="og:description" content="Create, inspect, and modify redirect, prepend, append, and replace rules in the ScriptGuard demo UI.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#d8cab0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo-mark"></div>
+      <h1>ScriptGuard</h1>
+      <span class="version">[ v0.1.0-dev ]</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html"><span class="nav-icon">[DX]</span> Dashboard</a>
+      <a href="files.html"><span class="nav-icon">[FL]</span> Files</a>
+      <a href="rules.html" class="active"><span class="nav-icon">[GD]</span> Rules</a>
+      <a href="history.html"><span class="nav-icon">[HX]</span> History</a>
+      <a href="deploy.html"><span class="nav-icon">[DP]</span> Deploy</a>
+      <a href="settings.html"><span class="nav-icon">[ST]</span> Settings</a>
+    </nav>
+    <div class="sidebar-footer">ScriptGuard &copy; 2026 YoRHa-Agents</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h2>Guard Rules</h2>
+      <div class="topbar-actions">
+        <span class="system-indicator" id="system-indicator">[ NOMINAL ]</span>
+        <button class="btn btn-primary btn-sm" onclick="openAddModal()">+ Add Rule</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="card">
+        <div class="card-header">
+          <h3>Configured Rules</h3>
+          <span class="text-sm text-muted" id="rule-count"></span>
+        </div>
+        <div id="rules-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Modal -->
+  <div class="modal-overlay" id="rule-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Add Guard Rule</h3>
+        <button class="btn-icon" onclick="closeModal('rule-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="edit-index" value="-1">
+        <div class="form-group">
+          <label>Rule Name</label>
+          <input type="text" id="rule-name" placeholder="e.g. claude-cli">
+        </div>
+        <div class="form-group">
+          <label>File Path</label>
+          <input type="text" id="rule-path" placeholder="e.g. ~/.local/bin/claude">
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Injection Method</label>
+            <select id="rule-method" onchange="toggleMethodFields()">
+              <option value="redirect">Redirect (mv + wrapper)</option>
+              <option value="prepend">Prepend</option>
+              <option value="append">Append</option>
+              <option value="replace">Replace</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Enabled</label>
+            <div class="mt-2">
+              <label class="toggle">
+                <input type="checkbox" id="rule-enabled" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="form-group" id="field-wrapper">
+          <label>Wrapper Script Template</label>
+          <div class="text-sm text-muted mb-4">Use <code>{{original}}</code> to reference the relocated original file. End with <code>exec {{original}} "$@"</code>.</div>
+          <textarea id="rule-wrapper" rows="6" placeholder='#!/bin/bash&#10;export API_KEY="..."&#10;exec {{original}} "$@"'></textarea>
+        </div>
+        <div class="form-group" id="field-content" style="display:none;">
+          <label>Content to Inject</label>
+          <textarea id="rule-content" rows="6" placeholder="#!/bin/bash&#10;export API_KEY=..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('rule-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveRule()">Save Rule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Modal -->
+  <div class="modal-overlay" id="delete-modal">
+    <div class="modal" style="width: 420px;">
+      <div class="modal-header">
+        <h3>Confirm Delete</h3>
+        <button class="btn-icon" onclick="closeModal('delete-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>Are you sure you want to delete the guard rule <strong id="delete-name"></strong>?</p>
+        <p class="text-sm text-muted mt-2">This will stop monitoring the file. Existing backups are preserved in the CAS store.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('delete-modal')">Cancel</button>
+        <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    let deleteTarget = -1;
+
+    function render() {
+      const rules = MockData.rules;
+      setSystemIndicator("system-indicator", rules.length > 0 ? "monitoring" : "nominal");
+      document.getElementById("rule-count").textContent = `${rules.length} rules`;
+      const el = document.getElementById("rules-list");
+
+      if (rules.length === 0) {
+        el.innerHTML = `<div class="empty-state"><div class="empty-icon">🛡️</div><p>No guard rules configured yet.</p><button class="btn btn-primary mt-4" onclick="openAddModal()">Add First Rule</button></div>`;
+        return;
+      }
+
+      el.innerHTML = rules.map((r, i) => `
+        <div class="event-item" style="padding: 16px 4px;">
+          <div class="event-icon" style="font-size: 1.4rem;">🛡️</div>
+          <div class="event-body" style="min-width: 0;">
+            <div class="flex items-center gap-2">
+              <strong style="font-size: 0.95rem;">${r.name}</strong>
+              <span class="badge badge-info">${r.method}</span>
+              ${r.enabled
+                ? '<span class="badge badge-success">Enabled</span>'
+                : '<span class="badge badge-muted">Disabled</span>'}
+            </div>
+            <div class="mono text-sm mt-2" style="color: var(--text-muted);">${r.path}</div>
+            ${r.method === "redirect" && r.original_path ? `<div class="text-sm mt-2" style="color: var(--text-muted);">Original stored at: <span class="mono">${r.original_path}</span></div>` : ""}
+            <div class="code-block mt-2" style="max-height: 80px; overflow: hidden; font-size: 0.78rem;">${escapeHtml(r.method === "redirect" ? (r.wrapper || "") : (r.content || ""))}</div>
+          </div>
+          <div class="flex flex-col gap-2" style="flex-shrink: 0;">
+            <button class="btn btn-ghost btn-sm" onclick="openEditModal(${i})">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="openDeleteModal(${i})">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function toggleMethodFields() {
+      const method = document.getElementById("rule-method").value;
+      document.getElementById("field-wrapper").style.display = method === "redirect" ? "" : "none";
+      document.getElementById("field-content").style.display = method === "redirect" ? "none" : "";
+    }
+
+    function openAddModal() {
+      document.getElementById("modal-title").textContent = "Add Guard Rule";
+      document.getElementById("edit-index").value = -1;
+      document.getElementById("rule-name").value = "";
+      document.getElementById("rule-name").disabled = false;
+      document.getElementById("rule-path").value = "";
+      document.getElementById("rule-method").value = "redirect";
+      document.getElementById("rule-enabled").checked = true;
+      document.getElementById("rule-wrapper").value = "";
+      document.getElementById("rule-content").value = "";
+      toggleMethodFields();
+      document.getElementById("rule-modal").classList.add("open");
+    }
+
+    function openEditModal(idx) {
+      const r = MockData.rules[idx];
+      document.getElementById("modal-title").textContent = "Edit Guard Rule";
+      document.getElementById("edit-index").value = idx;
+      document.getElementById("rule-name").value = r.name;
+      document.getElementById("rule-name").disabled = true;
+      document.getElementById("rule-path").value = r.path;
+      document.getElementById("rule-method").value = r.method;
+      document.getElementById("rule-enabled").checked = r.enabled;
+      document.getElementById("rule-wrapper").value = r.wrapper || "";
+      document.getElementById("rule-content").value = r.content || "";
+      toggleMethodFields();
+      document.getElementById("rule-modal").classList.add("open");
+    }
+
+    function saveRule() {
+      const idx = parseInt(document.getElementById("edit-index").value);
+      const method = document.getElementById("rule-method").value;
+      const rule = {
+        name: document.getElementById("rule-name").value.trim(),
+        path: document.getElementById("rule-path").value.trim(),
+        method: method,
+        enabled: document.getElementById("rule-enabled").checked,
+        wrapper: method === "redirect" ? document.getElementById("rule-wrapper").value : null,
+        content: method !== "redirect" ? document.getElementById("rule-content").value : null,
+        original_path: method === "redirect" ? `~/.local/share/scriptguard/originals/${document.getElementById("rule-name").value.trim()}.orig` : null,
+      };
+
+      if (!rule.name || !rule.path) {
+        showToast("Name and path are required", "error");
+        return;
+      }
+
+      if (idx >= 0) {
+        MockData.rules[idx] = rule;
+        showToast(`Rule "${rule.name}" updated`, "success");
+      } else {
+        if (MockData.rules.find(r => r.name === rule.name)) {
+          showToast(`Rule "${rule.name}" already exists`, "error");
+          return;
+        }
+        MockData.rules.push(rule);
+        MockData.files.push({
+          name: rule.name, path: rule.path, enabled: rule.enabled,
+          status: rule.enabled ? "healthy" : "disabled",
+          method: rule.method, current_hash: "pending...",
+          last_check: null, versions_count: 0,
+        });
+        showToast(`Rule "${rule.name}" created`, "success");
+      }
+      closeModal("rule-modal");
+      render();
+    }
+
+    function openDeleteModal(idx) {
+      deleteTarget = idx;
+      document.getElementById("delete-name").textContent = MockData.rules[idx].name;
+      document.getElementById("delete-modal").classList.add("open");
+    }
+
+    function confirmDelete() {
+      if (deleteTarget >= 0) {
+        const name = MockData.rules[deleteTarget].name;
+        MockData.rules.splice(deleteTarget, 1);
+        const fi = MockData.files.findIndex(f => f.name === name);
+        if (fi >= 0) MockData.files.splice(fi, 1);
+        showToast(`Rule "${name}" deleted`, "warning");
+        deleteTarget = -1;
+      }
+      closeModal("delete-modal");
+      render();
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    render();
+    startSSESimulation();
+  </script>
+</body>
+</html>

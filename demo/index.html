@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptGuard — Dashboard</title>
+  <meta name="description" content="ScriptGuard dashboard demo with a NieR:Automata-inspired control surface for guard monitoring and restore events.">
+  <meta property="og:title" content="ScriptGuard Demo — Dashboard">
+  <meta property="og:description" content="A YoRHa-style monitoring surface for wrapper preservation, file guard status, and restore events.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#d8cab0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo-mark"></div>
+      <h1>ScriptGuard</h1>
+      <span class="version">[ v0.1.0-dev ]</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html" class="active"><span class="nav-icon">[DX]</span> Dashboard</a>
+      <a href="files.html"><span class="nav-icon">[FL]</span> Files</a>
+      <a href="rules.html"><span class="nav-icon">[GD]</span> Rules</a>
+      <a href="history.html"><span class="nav-icon">[HX]</span> History</a>
+      <a href="deploy.html"><span class="nav-icon">[DP]</span> Deploy</a>
+      <a href="settings.html"><span class="nav-icon">[ST]</span> Settings</a>
+    </nav>
+    <div class="sidebar-footer">
+      ScriptGuard &copy; 2026 YoRHa-Agents
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <header class="topbar">
+      <h2>Dashboard</h2>
+      <div class="topbar-actions">
+        <span class="system-indicator" id="system-indicator">[ MONITORING ]</span>
+        <button class="btn btn-ghost btn-sm" onclick="triggerCheck()">Run Full Check</button>
+        <span id="daemon-status" class="badge badge-success">[ Daemon Online ]</span>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- Stats -->
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Uptime</div>
+          <div class="stat-value" id="stat-uptime">—</div>
+          <div class="stat-sub">since last restart</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Watched Files</div>
+          <div class="stat-value" id="stat-watched">—</div>
+          <div class="stat-sub">configured targets</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Active Guards</div>
+          <div class="stat-value" id="stat-active">—</div>
+          <div class="stat-sub">currently enabled</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Last Event</div>
+          <div class="stat-value" id="stat-last-event">—</div>
+          <div class="stat-sub" id="stat-last-event-detail"></div>
+        </div>
+      </div>
+
+      <div class="nier-divider">System Monitor</div>
+
+      <div class="grid-2">
+        <!-- Recent Events -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Recent Events</h3>
+            <span class="text-sm text-muted" id="event-count"></span>
+          </div>
+          <div class="event-feed" id="event-feed"></div>
+        </div>
+
+        <!-- Guarded Files Quick View -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Guarded Files</h3>
+            <a href="files.html" class="btn btn-ghost btn-sm">View All</a>
+          </div>
+          <div id="files-quick"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    function render() {
+      const s = MockData.status;
+      document.getElementById("stat-uptime").textContent = formatUptime(s.uptime_secs);
+      document.getElementById("stat-watched").textContent = s.watched_files;
+      document.getElementById("stat-active").textContent = s.active_guards;
+      document.getElementById("stat-last-event").textContent = timeAgo(s.last_event?.timestamp);
+      document.getElementById("stat-last-event-detail").textContent =
+        s.last_event ? `${s.last_event.kind} — ${s.last_event.file}` : "";
+      setSystemIndicator(
+        "system-indicator",
+        s.last_event && ["FileChanged", "RestoreCompleted"].includes(s.last_event.kind) ? "alert" : "monitoring"
+      );
+
+      renderEvents();
+      renderFilesQuick();
+    }
+
+    function renderEvents() {
+      const feed = document.getElementById("event-feed");
+      const events = MockData.events.slice(0, 15);
+      document.getElementById("event-count").textContent = `${events.length} events`;
+      feed.innerHTML = events.map(e => `
+        <div class="event-item">
+          <div class="event-icon">${eventIcon(e.kind)}</div>
+          <div class="event-body">
+            <div class="event-title">${e.kind}${e.file ? ` — <strong>${e.file}</strong>` : ""}</div>
+            <div class="event-detail">${e.detail || e.path || ""}</div>
+          </div>
+          <div class="event-time">${timeAgo(e.timestamp)}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderFilesQuick() {
+      const el = document.getElementById("files-quick");
+      el.innerHTML = MockData.files.map(f => `
+        <div class="event-item">
+          <div class="event-icon">${f.enabled ? "📄" : "📄"}</div>
+          <div class="event-body">
+            <div class="event-title flex items-center gap-2">
+              <strong>${f.name}</strong> ${statusBadge(f.status)}
+            </div>
+            <div class="event-detail"><span class="mono">${f.path}</span></div>
+          </div>
+          <div class="event-time">${f.last_check ? timeAgo(f.last_check) : "—"}</div>
+        </div>
+      `).join("");
+    }
+
+    function triggerCheck() {
+      showToast("Full hash check triggered — 3 files checked, 0 restored", "success");
+    }
+
+    document.addEventListener("sse-event", (e) => {
+      const evt = e.detail;
+      renderEvents();
+      if (evt.kind === "RestoreCompleted") {
+        setSystemIndicator("system-indicator", "alert");
+        showToast(`Restored: ${evt.file} — guard rule re-applied`, "warning");
+      } else if (evt.kind === "FileChanged") {
+        setSystemIndicator("system-indicator", "alert");
+        showToast(`Change detected: ${evt.file}`, "info");
+      } else {
+        setSystemIndicator("system-indicator", "monitoring");
+      }
+    });
+
+    render();
+    startSSESimulation();
+  </script>
+</body>
+</html>

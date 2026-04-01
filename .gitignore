@@ -1,0 +1,76 @@
+# Build outputs
+build/
+dist/
+out/
+target/
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
+*.bin
+
+# Dependencies
+node_modules/
+vendor/
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.settings/
+.classpath
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs & runtime
+*.log
+logs/
+*.pid
+*.seed
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+credentials.json
+
+# Coverage & test artifacts
+coverage/
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+.nox/
+
+# Package artifacts
+*.egg-info/
+*.egg
+*.whl
+*.tar.gz
+*.zip
+
+# Tool configs
+.local/
+.cursor/
+.claude/
+
+# Misc
+tmp/
+temp/
+.cache/

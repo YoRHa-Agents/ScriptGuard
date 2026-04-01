@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptGuard — Deploy</title>
+  <meta name="description" content="ScriptGuard deploy and sync demo with a NieR:Automata-inspired interface for remote hosts, exports, imports, and transfer history.">
+  <meta property="og:title" content="ScriptGuard Demo — Deploy">
+  <meta property="og:description" content="Manage remote hosts, export and import configurations, and inspect deployment history in the ScriptGuard demo UI.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#d8cab0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo-mark"></div>
+      <h1>ScriptGuard</h1>
+      <span class="version">[ v0.1.0-dev ]</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html"><span class="nav-icon">[DX]</span> Dashboard</a>
+      <a href="files.html"><span class="nav-icon">[FL]</span> Files</a>
+      <a href="rules.html"><span class="nav-icon">[GD]</span> Rules</a>
+      <a href="history.html"><span class="nav-icon">[HX]</span> History</a>
+      <a href="deploy.html" class="active"><span class="nav-icon">[DP]</span> Deploy</a>
+      <a href="settings.html"><span class="nav-icon">[ST]</span> Settings</a>
+    </nav>
+    <div class="sidebar-footer">ScriptGuard &copy; 2026 YoRHa-Agents</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h2>Deploy & Sync</h2>
+      <div class="topbar-actions">
+        <span class="system-indicator" id="system-indicator">[ MONITORING ]</span>
+        <button class="btn btn-ghost btn-sm" onclick="openExportModal()">Export</button>
+        <button class="btn btn-ghost btn-sm" onclick="openImportModal()">Import</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- Remote Hosts -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>Remote Hosts</h3>
+          <button class="btn btn-primary btn-sm" onclick="openAddHostModal()">+ Add Host</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Alias</th>
+                <th>Host</th>
+                <th>User</th>
+                <th>Port</th>
+                <th>Status</th>
+                <th>SG Version</th>
+                <th>Guards</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="hosts-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="grid-2 mb-4">
+        <div class="card">
+          <div class="card-header"><h3>Deploy to Remote</h3></div>
+          <p class="text-sm text-muted mb-4">Push your local guard rules and configuration to a remote device via SSH. Secrets are excluded — set them up separately on each host.</p>
+          <div class="form-group">
+            <label>Target Host</label>
+            <select id="deploy-target"></select>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn btn-primary btn-sm" onclick="deployTo()">Deploy</button>
+            <button class="btn btn-ghost btn-sm" onclick="checkHost()">Check Connection</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Sync From Remote</h3></div>
+          <p class="text-sm text-muted mb-4">Pull guard rules from a remote device to your local machine. Choose merge (keep existing + add new) or overwrite.</p>
+          <div class="form-group">
+            <label>Source Host</label>
+            <select id="sync-source"></select>
+          </div>
+          <div class="form-group">
+            <label>Import Strategy</label>
+            <select id="sync-strategy">
+              <option value="merge">Merge — keep existing, add new rules</option>
+              <option value="overwrite">Overwrite — replace local config entirely</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="syncFrom()">Sync From</button>
+        </div>
+      </div>
+
+      <!-- Deploy History -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Deploy History</h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Target / Source</th>
+                <th>Guards</th>
+                <th>Size</th>
+                <th>Status</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="deploy-history"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div class="modal-overlay" id="export-modal">
+    <div class="modal" style="width: 480px;">
+      <div class="modal-header">
+        <h3>Export Configuration</h3>
+        <button class="btn-icon" onclick="closeModal('export-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-sm text-muted mb-4">Export your ScriptGuard configuration as a portable archive. Secrets are never included.</p>
+        <div class="form-group">
+          <label>Export Format</label>
+          <select id="export-format">
+            <option value="tar.gz">tar.gz</option>
+            <option value="zip">zip</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Include Version History</label>
+          <div class="mt-2">
+            <label class="toggle"><input type="checkbox" id="export-history"><span class="slider"></span></label>
+            <span class="text-sm text-muted" style="margin-left: 8px;">CAS snapshots (may be large)</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Include Original Binaries</label>
+          <div class="mt-2">
+            <label class="toggle"><input type="checkbox" id="export-originals"><span class="slider"></span></label>
+            <span class="text-sm text-muted" style="margin-left: 8px;">Files in original_store (usually not needed)</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('export-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="doExport()">Export</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Modal -->
+  <div class="modal-overlay" id="import-modal">
+    <div class="modal" style="width: 480px;">
+      <div class="modal-header">
+        <h3>Import Configuration</h3>
+        <button class="btn-icon" onclick="closeModal('import-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-sm text-muted mb-4">Import a ScriptGuard configuration archive from another machine.</p>
+        <div class="form-group">
+          <label>Archive File</label>
+          <input type="text" id="import-file" placeholder="scriptguard-export-20260331.tar.gz" value="scriptguard-export-20260331.tar.gz">
+        </div>
+        <div class="form-group">
+          <label>Import Strategy</label>
+          <select id="import-strategy">
+            <option value="merge">Merge — keep existing rules, add new ones</option>
+            <option value="overwrite">Overwrite — replace local config entirely</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('import-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="doImport()">Import</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Host Modal -->
+  <div class="modal-overlay" id="add-host-modal">
+    <div class="modal" style="width: 480px;">
+      <div class="modal-header">
+        <h3>Add Remote Host</h3>
+        <button class="btn-icon" onclick="closeModal('add-host-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Alias</label>
+          <input type="text" id="host-alias" placeholder="e.g. my-server">
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Host</label>
+            <input type="text" id="host-address" placeholder="192.168.1.100">
+          </div>
+          <div class="form-group">
+            <label>Port</label>
+            <input type="number" id="host-port" value="22">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>SSH User</label>
+          <input type="text" id="host-user" placeholder="(current user)">
+        </div>
+        <div class="form-group">
+          <label>SSH Identity File (optional)</label>
+          <input type="text" id="host-identity" placeholder="~/.ssh/id_ed25519">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="closeModal('add-host-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="addHost()">Add Host</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    function render() {
+      setSystemIndicator(
+        "system-indicator",
+        MockData.deployHosts.some(h => h.status === "offline") ? "alert" : "monitoring"
+      );
+      renderHosts();
+      renderSelects();
+      renderHistory();
+    }
+
+    function renderHosts() {
+      const tbody = document.getElementById("hosts-table");
+      tbody.innerHTML = MockData.deployHosts.map((h, i) => `
+        <tr>
+          <td><strong>${h.alias}</strong></td>
+          <td><span class="mono">${h.host}</span></td>
+          <td class="text-sm">${h.user}</td>
+          <td class="text-sm">${h.port}</td>
+          <td>${h.status === "online"
+            ? '<span class="badge badge-success">Online</span>'
+            : '<span class="badge badge-muted">Offline</span>'}</td>
+          <td class="mono text-sm">${h.sg_version || "—"}</td>
+          <td>${h.guards}</td>
+          <td class="flex gap-2">
+            <button class="btn btn-ghost btn-sm" onclick="checkHostIdx(${i})">Check</button>
+            <button class="btn btn-ghost btn-sm" onclick="deployToIdx(${i})">Deploy</button>
+            <button class="btn btn-ghost btn-sm" onclick="syncFromIdx(${i})">Pull</button>
+            <button class="btn btn-danger btn-sm" onclick="removeHost(${i})">Remove</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function renderSelects() {
+      const online = MockData.deployHosts.filter(h => h.status === "online");
+      const opts = online.map(h => `<option value="${h.alias}">${h.alias} (${h.host})</option>`).join("");
+      document.getElementById("deploy-target").innerHTML = opts;
+      document.getElementById("sync-source").innerHTML = opts;
+    }
+
+    function renderHistory() {
+      const tbody = document.getElementById("deploy-history");
+      const actionBadge = {
+        deploy: '<span class="badge badge-info">Deploy</span>',
+        sync_from: '<span class="badge badge-warning">Sync From</span>',
+        export: '<span class="badge badge-muted">Export</span>',
+        import: '<span class="badge badge-success">Import</span>',
+      };
+      tbody.innerHTML = MockData.deployHistory.map(h => `
+        <tr>
+          <td>${actionBadge[h.action] || h.action}</td>
+          <td><strong>${h.target}</strong></td>
+          <td>${h.guards} rules</td>
+          <td class="text-sm text-muted">${formatBytes(h.bytes)}</td>
+          <td><span class="badge badge-success">${h.status}</span></td>
+          <td class="text-sm text-muted">${timeAgo(h.timestamp)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function deployTo() {
+      const alias = document.getElementById("deploy-target").value;
+      if (!alias) return;
+      MockData.deployHistory.unshift({
+        id: MockData.deployHistory.length + 1,
+        timestamp: new Date().toISOString(),
+        action: "deploy", target: alias, guards: MockData.rules.length, bytes: 4096, status: "success"
+      });
+      renderHistory();
+      showToast(`Deployed ${MockData.rules.length} guard rules to ${alias}`, "success");
+    }
+
+    function deployToIdx(i) {
+      document.getElementById("deploy-target").value = MockData.deployHosts[i].alias;
+      deployTo();
+    }
+
+    function syncFrom() {
+      const alias = document.getElementById("sync-source").value;
+      const strategy = document.getElementById("sync-strategy").value;
+      if (!alias) return;
+      const h = MockData.deployHosts.find(x => x.alias === alias);
+      MockData.deployHistory.unshift({
+        id: MockData.deployHistory.length + 1,
+        timestamp: new Date().toISOString(),
+        action: "sync_from", target: alias, guards: h ? h.guards : 0, bytes: 3200, status: "success"
+      });
+      renderHistory();
+      showToast(`Synced ${h ? h.guards : 0} rules from ${alias} (strategy: ${strategy})`, "success");
+    }
+
+    function syncFromIdx(i) {
+      document.getElementById("sync-source").value = MockData.deployHosts[i].alias;
+      syncFrom();
+    }
+
+    function checkHost() {
+      const alias = document.getElementById("deploy-target").value;
+      checkHostByAlias(alias);
+    }
+
+    function checkHostIdx(i) {
+      checkHostByAlias(MockData.deployHosts[i].alias);
+    }
+
+    function checkHostByAlias(alias) {
+      const h = MockData.deployHosts.find(x => x.alias === alias);
+      if (!h) return;
+      if (h.status === "online") {
+        showToast(`${alias}: reachable, ScriptGuard ${h.sg_version}, ${h.guards} guards, daemon ${h.daemon ? "running" : "stopped"}`, "success");
+      } else {
+        showToast(`${alias}: connection failed — host unreachable`, "error");
+      }
+    }
+
+    function removeHost(i) {
+      const name = MockData.deployHosts[i].alias;
+      MockData.deployHosts.splice(i, 1);
+      render();
+      showToast(`Removed host "${name}"`, "warning");
+    }
+
+    function openExportModal() { document.getElementById("export-modal").classList.add("open"); }
+    function openImportModal() { document.getElementById("import-modal").classList.add("open"); }
+    function openAddHostModal() { document.getElementById("add-host-modal").classList.add("open"); }
+
+    function doExport() {
+      closeModal("export-modal");
+      const fmt = document.getElementById("export-format").value;
+      MockData.deployHistory.unshift({
+        id: MockData.deployHistory.length + 1,
+        timestamp: new Date().toISOString(),
+        action: "export", target: "local", guards: MockData.rules.length, bytes: 5120, status: "success"
+      });
+      renderHistory();
+      showToast(`Exported ${MockData.rules.length} rules to scriptguard-export.${fmt}`, "success");
+    }
+
+    function doImport() {
+      closeModal("import-modal");
+      const strategy = document.getElementById("import-strategy").value;
+      MockData.deployHistory.unshift({
+        id: MockData.deployHistory.length + 1,
+        timestamp: new Date().toISOString(),
+        action: "import", target: "local", guards: 2, bytes: 2800, status: "success"
+      });
+      renderHistory();
+      showToast(`Imported 2 rules (strategy: ${strategy})`, "success");
+    }
+
+    function addHost() {
+      const alias = document.getElementById("host-alias").value.trim();
+      const host = document.getElementById("host-address").value.trim();
+      if (!alias || !host) { showToast("Alias and host are required", "error"); return; }
+      MockData.deployHosts.push({
+        alias, host,
+        user: document.getElementById("host-user").value.trim() || "root",
+        port: parseInt(document.getElementById("host-port").value) || 22,
+        status: "online", sg_version: "0.1.0-dev", guards: 0, daemon: false
+      });
+      closeModal("add-host-modal");
+      render();
+      showToast(`Added host "${alias}"`, "success");
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    render();
+    startSSESimulation();
+
+    document.addEventListener("sse-event", (e) => {
+      const evt = e.detail;
+      if (evt.kind === "RestoreCompleted") {
+        setSystemIndicator("system-indicator", "alert");
+        showToast(`Restored: ${evt.file}`, "warning");
+      }
+    });
+  </script>
+</body>
+</html>

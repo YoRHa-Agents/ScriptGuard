@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptGuard — Settings</title>
+  <meta name="description" content="ScriptGuard settings demo with a NieR:Automata-inspired control surface for global, web, retention, secret, and sync configuration.">
+  <meta property="og:title" content="ScriptGuard Demo — Settings">
+  <meta property="og:description" content="Review and edit global settings, retention policies, secrets, and sync targets in the ScriptGuard demo UI.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#d8cab0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo-mark"></div>
+      <h1>ScriptGuard</h1>
+      <span class="version">[ v0.1.0-dev ]</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html"><span class="nav-icon">[DX]</span> Dashboard</a>
+      <a href="files.html"><span class="nav-icon">[FL]</span> Files</a>
+      <a href="rules.html"><span class="nav-icon">[GD]</span> Rules</a>
+      <a href="history.html"><span class="nav-icon">[HX]</span> History</a>
+      <a href="deploy.html"><span class="nav-icon">[DP]</span> Deploy</a>
+      <a href="settings.html" class="active"><span class="nav-icon">[ST]</span> Settings</a>
+    </nav>
+    <div class="sidebar-footer">ScriptGuard &copy; 2026 YoRHa-Agents</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h2>Settings</h2>
+      <div class="topbar-actions">
+        <span class="system-indicator" id="system-indicator">[ NOMINAL ]</span>
+        <button class="btn btn-ghost btn-sm" onclick="reloadConfig()">Reload Config</button>
+        <button class="btn btn-primary btn-sm" onclick="saveConfig()">Save Changes</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- Global Settings -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>Global Settings</h3>
+          <span class="badge badge-info">schema v<span id="schema-version"></span></span>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Log Level</label>
+            <select id="cfg-log-level">
+              <option value="trace">Trace</option>
+              <option value="debug">Debug</option>
+              <option value="info">Info</option>
+              <option value="warn">Warn</option>
+              <option value="error">Error</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Data Directory</label>
+            <input type="text" id="cfg-data-dir">
+          </div>
+          <div class="form-group">
+            <label>Max Versions per File</label>
+            <input type="number" id="cfg-max-versions" min="1" max="1000">
+          </div>
+          <div class="form-group">
+            <label>Hash Check Interval (seconds)</label>
+            <input type="number" id="cfg-hash-interval" min="10" max="3600">
+          </div>
+          <div class="form-group">
+            <label>Debounce Window (ms)</label>
+            <input type="number" id="cfg-debounce" min="100" max="5000">
+          </div>
+        </div>
+      </div>
+
+      <!-- Web Server Settings -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>Web Server</h3>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Enabled</label>
+            <div class="mt-2">
+              <label class="toggle">
+                <input type="checkbox" id="cfg-web-enabled">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Bind Address</label>
+            <input type="text" id="cfg-web-bind">
+          </div>
+          <div class="form-group">
+            <label>Port</label>
+            <input type="number" id="cfg-web-port" min="1" max="65535">
+          </div>
+          <div class="form-group">
+            <label>TLS</label>
+            <div class="mt-2">
+              <label class="toggle">
+                <input type="checkbox" id="cfg-web-tls">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Version Retention Policy -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>Version Retention Policy</h3>
+          <button class="btn btn-ghost btn-sm" onclick="triggerPrune()">Prune Now</button>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Retention Mode</label>
+            <select id="cfg-retention-mode">
+              <option value="manual">Manual — prune only via CLI / Web UI</option>
+              <option value="periodic">Periodic — auto-prune at fixed interval</option>
+              <option value="threshold">Threshold — prune when limits exceeded</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Auto-Prune Interval (seconds)</label>
+            <input type="number" id="cfg-prune-interval" min="3600" max="604800">
+          </div>
+          <div class="form-group">
+            <label>Keep Versions (per file)</label>
+            <input type="number" id="cfg-keep-versions" min="1" max="1000">
+          </div>
+          <div class="form-group">
+            <label>Keep Days (0 = unlimited)</label>
+            <input type="number" id="cfg-keep-days" min="0" max="3650">
+          </div>
+          <div class="form-group">
+            <label>Max Disk Usage (MB, 0 = unlimited)</label>
+            <input type="number" id="cfg-max-disk" min="0" max="100000">
+          </div>
+          <div class="form-group">
+            <label>Protect Manual Backups</label>
+            <div class="mt-2">
+              <label class="toggle">
+                <input type="checkbox" id="cfg-protect-manual">
+                <span class="slider"></span>
+              </label>
+              <span class="text-sm text-muted" style="margin-left: 8px;">Manual backups are never auto-pruned</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Storage Stats -->
+        <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
+          <div class="card-header" style="margin-bottom: 12px;"><h3>Storage Statistics</h3></div>
+          <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));">
+            <div class="stat-card">
+              <div class="stat-label">Total Versions</div>
+              <div class="stat-value" id="stat-total-versions">—</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Total Size</div>
+              <div class="stat-value" id="stat-total-size">—</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Originals</div>
+              <div class="stat-value" id="stat-originals">—</div>
+              <div class="stat-sub" id="stat-originals-size"></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Oldest Version</div>
+              <div class="stat-value" id="stat-oldest">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secret Backend -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>Secret Storage</h3>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Backend</label>
+            <select id="cfg-secret-backend">
+              <option value="keyring">OS Keyring</option>
+              <option value="age">Age Encryption</option>
+              <option value="env">Environment Variables</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <div class="mt-2">
+              <span class="badge badge-success">Connected</span>
+              <span class="text-sm text-muted" style="margin-left: 8px;">3 secrets stored</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sync Settings -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>Cloud Sync</h3>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Enabled</label>
+            <div class="mt-2">
+              <label class="toggle">
+                <input type="checkbox" id="cfg-sync-enabled">
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Sync Method</label>
+            <select id="cfg-sync-method">
+              <option value="git">Git Remote</option>
+              <option value="s3">S3-Compatible</option>
+            </select>
+          </div>
+        </div>
+        <div id="sync-git-settings">
+          <div class="grid-2 mt-4">
+            <div class="form-group">
+              <label>Remote URL</label>
+              <input type="text" id="cfg-git-remote">
+            </div>
+            <div class="form-group">
+              <label>Branch</label>
+              <input type="text" id="cfg-git-branch">
+            </div>
+            <div class="form-group">
+              <label>Auto Push Interval (seconds, 0 = manual)</label>
+              <input type="number" id="cfg-git-push-interval" min="0">
+            </div>
+          </div>
+          <div class="flex gap-2 mt-4">
+            <button class="btn btn-ghost btn-sm" onclick="showToast('Config pushed to remote', 'success')">Push Now</button>
+            <button class="btn btn-ghost btn-sm" onclick="showToast('Config pulled from remote — no changes', 'info')">Pull Now</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Config Preview -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Raw Config (TOML)</h3>
+          <button class="btn btn-ghost btn-sm" onclick="renderToml()">Refresh</button>
+        </div>
+        <div class="code-block" id="config-toml" style="max-height: 400px; overflow-y: auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    function loadConfig() {
+      const c = MockData.config;
+      setSystemIndicator("system-indicator", c.web.enabled ? "monitoring" : "nominal");
+      document.getElementById("schema-version").textContent = c.version;
+      document.getElementById("cfg-log-level").value = c.global.log_level;
+      document.getElementById("cfg-data-dir").value = c.global.data_dir;
+      document.getElementById("cfg-max-versions").value = c.global.max_versions;
+      document.getElementById("cfg-hash-interval").value = c.global.hash_check_interval;
+      document.getElementById("cfg-debounce").value = c.global.debounce_ms;
+
+      document.getElementById("cfg-retention-mode").value = c.retention.mode;
+      document.getElementById("cfg-prune-interval").value = c.retention.prune_interval_secs;
+      document.getElementById("cfg-keep-versions").value = c.retention.keep_versions;
+      document.getElementById("cfg-keep-days").value = c.retention.keep_days;
+      document.getElementById("cfg-max-disk").value = c.retention.max_disk_mb;
+      document.getElementById("cfg-protect-manual").checked = c.retention.protect_manual_backups;
+
+      document.getElementById("cfg-web-enabled").checked = c.web.enabled;
+      document.getElementById("cfg-web-bind").value = c.web.bind;
+      document.getElementById("cfg-web-port").value = c.web.port;
+      document.getElementById("cfg-web-tls").checked = c.web.tls;
+      document.getElementById("cfg-secret-backend").value = c.secrets.backend;
+      document.getElementById("cfg-sync-enabled").checked = c.sync.enabled;
+      document.getElementById("cfg-sync-method").value = c.sync.method;
+      document.getElementById("cfg-git-remote").value = c.sync.git.remote;
+      document.getElementById("cfg-git-branch").value = c.sync.git.branch;
+      document.getElementById("cfg-git-push-interval").value = c.sync.git.auto_push_interval;
+
+      renderStorageStats();
+      renderToml();
+    }
+
+    function renderStorageStats() {
+      const s = MockData.storageStats;
+      document.getElementById("stat-total-versions").textContent = s.total_versions;
+      document.getElementById("stat-total-size").textContent = formatBytes(s.total_bytes);
+      document.getElementById("stat-originals").textContent = s.originals_count;
+      document.getElementById("stat-originals-size").textContent = formatBytes(s.originals_bytes);
+      document.getElementById("stat-oldest").textContent = s.oldest_version ? timeAgo(s.oldest_version) : "—";
+    }
+
+    function triggerPrune() {
+      MockData.storageStats.total_versions = Math.max(3, MockData.storageStats.total_versions - 5);
+      MockData.storageStats.total_bytes = Math.max(4096, MockData.storageStats.total_bytes - 8192);
+      setSystemIndicator("system-indicator", "alert");
+      renderStorageStats();
+      showToast("Pruned 5 expired versions, freed 8.0 KB", "success");
+    }
+
+    function saveConfig() {
+      const c = MockData.config;
+      c.global.log_level = document.getElementById("cfg-log-level").value;
+      c.global.data_dir = document.getElementById("cfg-data-dir").value;
+      c.global.max_versions = parseInt(document.getElementById("cfg-max-versions").value);
+      c.global.hash_check_interval = parseInt(document.getElementById("cfg-hash-interval").value);
+      c.global.debounce_ms = parseInt(document.getElementById("cfg-debounce").value);
+      c.retention.mode = document.getElementById("cfg-retention-mode").value;
+      c.retention.prune_interval_secs = parseInt(document.getElementById("cfg-prune-interval").value);
+      c.retention.keep_versions = parseInt(document.getElementById("cfg-keep-versions").value);
+      c.retention.keep_days = parseInt(document.getElementById("cfg-keep-days").value);
+      c.retention.max_disk_mb = parseInt(document.getElementById("cfg-max-disk").value);
+      c.retention.protect_manual_backups = document.getElementById("cfg-protect-manual").checked;
+      c.web.enabled = document.getElementById("cfg-web-enabled").checked;
+      c.web.bind = document.getElementById("cfg-web-bind").value;
+      c.web.port = parseInt(document.getElementById("cfg-web-port").value);
+      c.web.tls = document.getElementById("cfg-web-tls").checked;
+      c.secrets.backend = document.getElementById("cfg-secret-backend").value;
+      c.sync.enabled = document.getElementById("cfg-sync-enabled").checked;
+      c.sync.method = document.getElementById("cfg-sync-method").value;
+      c.sync.git.remote = document.getElementById("cfg-git-remote").value;
+      c.sync.git.branch = document.getElementById("cfg-git-branch").value;
+      c.sync.git.auto_push_interval = parseInt(document.getElementById("cfg-git-push-interval").value);
+      setSystemIndicator("system-indicator", "monitoring");
+      renderToml();
+      showToast("Configuration saved (atomic write via tempfile + blake3 checksum)", "success");
+    }
+
+    function reloadConfig() {
+      loadConfig();
+      showToast("Configuration reloaded from disk", "info");
+    }
+
+    function renderToml() {
+      const c = MockData.config;
+      const rules = MockData.rules;
+      const toml = `# ScriptGuard Configuration
+# Path: ~/.config/scriptguard/config.toml
+version = ${c.version}
+
+[global]
+log_level = "${c.global.log_level}"
+data_dir = "${c.global.data_dir}"
+original_store = "~/.local/share/scriptguard/originals"
+max_versions = ${c.global.max_versions}
+hash_check_interval = ${c.global.hash_check_interval}
+debounce_ms = ${c.global.debounce_ms}
+
+[global.retention]
+mode = "${c.retention.mode}"
+prune_interval_secs = ${c.retention.prune_interval_secs}
+keep_versions = ${c.retention.keep_versions}
+keep_days = ${c.retention.keep_days}
+max_disk_mb = ${c.retention.max_disk_mb}
+protect_manual_backups = ${c.retention.protect_manual_backups}
+
+[web]
+enabled = ${c.web.enabled}
+bind = "${c.web.bind}"
+port = ${c.web.port}
+tls = ${c.web.tls}
+
+[secrets]
+backend = "${c.secrets.backend}"
+
+${rules.map(r => {
+  if (r.method === "redirect") {
+    return `[[guard]]
+name = "${r.name}"
+path = "${r.path}"
+enabled = ${r.enabled}
+method = "redirect"
+wrapper = """
+${(r.wrapper || "").trimEnd()}
+"""`;
+  } else {
+    return `[[guard]]
+name = "${r.name}"
+path = "${r.path}"
+enabled = ${r.enabled}
+method = "${r.method}"
+content = """
+${(r.content || "").trimEnd()}
+"""`;
+  }
+}).join("\n\n")}
+
+[sync]
+enabled = ${c.sync.enabled}
+method = "${c.sync.method}"
+
+[sync.git]
+remote = "${c.sync.git.remote}"
+branch = "${c.sync.git.branch}"
+auto_push_interval = ${c.sync.git.auto_push_interval}`;
+      document.getElementById("config-toml").textContent = toml;
+    }
+
+    loadConfig();
+    startSSESimulation();
+
+    document.addEventListener("sse-event", (e) => {
+      const evt = e.detail;
+      if (evt.kind === "RestoreCompleted") {
+        setSystemIndicator("system-indicator", "alert");
+        showToast(`Restored: ${evt.file}`, "warning");
+      }
+    });
+  </script>
+</body>
+</html>

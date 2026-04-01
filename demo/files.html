@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptGuard — Files</title>
+  <meta name="description" content="ScriptGuard guarded files demo with NieR:Automata-inspired status tables, toggles, and rule detail views.">
+  <meta property="og:title" content="ScriptGuard Demo — Files">
+  <meta property="og:description" content="Inspect monitored files, methods, status, and guard details from the ScriptGuard demo surface.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#d8cab0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo-mark"></div>
+      <h1>ScriptGuard</h1>
+      <span class="version">[ v0.1.0-dev ]</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html"><span class="nav-icon">[DX]</span> Dashboard</a>
+      <a href="files.html" class="active"><span class="nav-icon">[FL]</span> Files</a>
+      <a href="rules.html"><span class="nav-icon">[GD]</span> Rules</a>
+      <a href="history.html"><span class="nav-icon">[HX]</span> History</a>
+      <a href="deploy.html"><span class="nav-icon">[DP]</span> Deploy</a>
+      <a href="settings.html"><span class="nav-icon">[ST]</span> Settings</a>
+    </nav>
+    <div class="sidebar-footer">ScriptGuard &copy; 2026 YoRHa-Agents</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h2>Guarded Files</h2>
+      <div class="topbar-actions">
+        <span class="system-indicator" id="system-indicator">[ MONITORING ]</span>
+        <button class="btn btn-ghost btn-sm" onclick="triggerCheck()">Run Full Check</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="card">
+        <div class="card-header">
+          <h3>All Monitored Files</h3>
+          <span class="text-sm text-muted" id="file-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Path</th>
+                <th>Method</th>
+                <th>Status</th>
+                <th>Last Check</th>
+                <th>Versions</th>
+                <th>Enabled</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="files-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- File Detail Modal -->
+      <div class="modal-overlay" id="file-detail-modal">
+        <div class="modal">
+          <div class="modal-header">
+            <h3 id="detail-title">File Details</h3>
+            <button class="btn-icon" onclick="closeModal('file-detail-modal')">&times;</button>
+          </div>
+          <div class="modal-body" id="detail-body"></div>
+          <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="closeModal('file-detail-modal')">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="mock-api.js"></script>
+  <script>
+    function render() {
+      const files = MockData.files;
+      setSystemIndicator(
+        "system-indicator",
+        files.some(f => f.status === "restored") ? "alert" : "monitoring"
+      );
+      document.getElementById("file-count").textContent = `${files.length} files`;
+      const tbody = document.getElementById("files-table");
+      tbody.innerHTML = files.map((f, i) => `
+        <tr>
+          <td><strong>${f.name}</strong></td>
+          <td><span class="mono">${f.path}</span></td>
+          <td><span class="badge badge-info">${f.method}</span></td>
+          <td>${statusBadge(f.status)}</td>
+          <td class="text-sm text-muted">${f.last_check ? timeAgo(f.last_check) : "—"}</td>
+          <td class="text-sm">${f.versions_count}</td>
+          <td>
+            <label class="toggle">
+              <input type="checkbox" ${f.enabled ? "checked" : ""} onchange="toggleFile(${i}, this.checked)">
+              <span class="slider"></span>
+            </label>
+          </td>
+          <td class="flex gap-2">
+            <button class="btn btn-ghost btn-sm" onclick="showDetail('${f.name}')">Details</button>
+            <a href="history.html?file=${f.name}" class="btn btn-ghost btn-sm">History</a>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function toggleFile(idx, enabled) {
+      MockData.files[idx].enabled = enabled;
+      MockData.files[idx].status = enabled ? "healthy" : "disabled";
+      render();
+      showToast(`${MockData.files[idx].name} ${enabled ? "enabled" : "disabled"}`, enabled ? "success" : "warning");
+    }
+
+    function showDetail(name) {
+      const f = MockData.files.find(x => x.name === name);
+      const rule = MockData.rules.find(x => x.name === name);
+      if (!f) return;
+      document.getElementById("detail-title").textContent = f.name;
+      document.getElementById("detail-body").innerHTML = `
+        <div class="form-group">
+          <label>Path</label>
+          <div class="code-block">${f.path}</div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Status</label>
+            <div class="mt-2">${statusBadge(f.status)}</div>
+          </div>
+          <div class="form-group">
+            <label>Method</label>
+            <div class="mt-2"><span class="badge badge-info">${f.method}</span></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>Current Hash</label>
+            <div class="mono text-sm">${f.current_hash}</div>
+          </div>
+          <div class="form-group">
+            <label>Versions</label>
+            <div>${f.versions_count} snapshots</div>
+          </div>
+        </div>
+        ${rule && rule.method === "redirect" ? `
+        <div class="form-group">
+          <label>Original Stored At</label>
+          <div class="code-block">${rule.original_path || "N/A"}</div>
+        </div>
+        <div class="form-group">
+          <label>Wrapper Script</label>
+          <div class="code-block">${escapeHtml(rule.wrapper || "")}</div>
+        </div>` : rule ? `
+        <div class="form-group">
+          <label>Injected Content</label>
+          <div class="code-block">${escapeHtml(rule.content || "")}</div>
+        </div>` : ""}
+      `;
+      document.getElementById("file-detail-modal").classList.add("open");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    function triggerCheck() {
+      showToast("Full hash check triggered — 3 files checked, 0 restored", "success");
+    }
+
+    render();
+    startSSESimulation();
+
+    document.addEventListener("sse-event", (e) => {
+      const evt = e.detail;
+      if (evt.kind === "RestoreCompleted") {
+        setSystemIndicator("system-indicator", "alert");
+        showToast(`Restored: ${evt.file}`, "warning");
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptGuard // YoRHa Wrapper Preservation System</title>
+  <meta name="description" content="ScriptGuard is a Rust daemon that preserves wrapper scripts and managed file state when upstream self-updaters overwrite your binaries.">
+  <meta property="og:title" content="ScriptGuard // YoRHa Wrapper Preservation System">
+  <meta property="og:description" content="Keep the wrapper. Replace the binary. A NieR:Automata-inspired operations site for ScriptGuard.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#d8cab0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <style>
+    @import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=EB+Garamond:wght@400;500;600;700&family=Share+Tech+Mono&display=swap");
+
+    :root {
+      --bg: #d8cab0;
+      --bg-deep: #c9b896;
+      --bg-panel: rgba(232, 220, 196, 0.86);
+      --bg-panel-strong: rgba(226, 213, 186, 0.95);
+      --line: #a89878;
+      --line-soft: rgba(168, 152, 120, 0.45);
+      --text: #3d3529;
+      --text-soft: #655a46;
+      --text-muted: #8a7d68;
+      --accent: #5c4a2e;
+      --accent-strong: #43351d;
+      --good: #4a6b3a;
+      --warn: #8b7340;
+      --danger: #8b3a3a;
+      --shadow: 0 24px 80px rgba(61, 53, 41, 0.16);
+      --font-heading: "Cinzel", serif;
+      --font-body: "EB Garamond", serif;
+      --font-mono: "Share Tech Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(255, 255, 255, 0.32), transparent 30%),
+        radial-gradient(circle at bottom right, rgba(92, 74, 46, 0.12), transparent 35%),
+        linear-gradient(180deg, #e5d9bf 0%, #d8cab0 40%, #c9b896 100%);
+      font-family: var(--font-body);
+      line-height: 1.7;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0.045;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 140px 140px;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      background:
+        radial-gradient(circle at center, transparent 50%, rgba(61, 53, 41, 0.12) 100%),
+        repeating-linear-gradient(
+          180deg,
+          rgba(61, 53, 41, 0.015) 0,
+          rgba(61, 53, 41, 0.015) 1px,
+          transparent 1px,
+          transparent 4px
+        );
+      mix-blend-mode: multiply;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 5;
+      width: min(1160px, calc(100vw - 40px));
+      margin: 0 auto;
+      padding: 28px 0 80px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 36px;
+      padding: 14px 18px;
+      border: 1px solid var(--line);
+      background: rgba(226, 213, 186, 0.72);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo {
+      width: 58px;
+      height: 58px;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--text);
+      font-family: var(--font-heading);
+      font-size: 1.1rem;
+      letter-spacing: 0.2em;
+      position: relative;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .logo::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border: 1px solid var(--line-soft);
+    }
+
+    .brand-copy h1 {
+      margin: 0;
+      font-family: var(--font-heading);
+      font-size: 0.95rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+    }
+
+    .brand-copy p {
+      margin: 4px 0 0;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .status {
+      padding: 7px 12px;
+      border: 1px solid var(--good);
+      background: rgba(74, 107, 58, 0.1);
+      color: var(--good);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      animation: pulse 2.8s ease-in-out infinite;
+      white-space: nowrap;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+      gap: 22px;
+      align-items: stretch;
+      margin-bottom: 26px;
+    }
+
+    .panel {
+      position: relative;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+    }
+
+    .panel::before,
+    .panel::after {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-color: var(--line);
+      border-style: solid;
+      pointer-events: none;
+    }
+
+    .panel::before {
+      top: 10px;
+      left: 10px;
+      border-width: 2px 0 0 2px;
+    }
+
+    .panel::after {
+      right: 10px;
+      bottom: 10px;
+      border-width: 0 2px 2px 0;
+    }
+
+    .hero-main {
+      padding: 44px 42px 38px;
+    }
+
+    .section-label {
+      display: inline-block;
+      margin-bottom: 18px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .hero-main h2 {
+      margin: 0;
+      font-family: var(--font-heading);
+      font-size: clamp(2.7rem, 6vw, 5.3rem);
+      line-height: 0.95;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .hero-main h2 span {
+      display: block;
+      color: var(--accent);
+    }
+
+    .tagline-wrap {
+      margin: 22px 0 18px;
+      min-height: 34px;
+    }
+
+    .tagline {
+      display: inline-block;
+      padding-right: 8px;
+      border-right: 2px solid var(--accent);
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      animation: caretBlink 0.9s step-end infinite;
+    }
+
+    .hero-main p {
+      margin: 0 0 24px;
+      max-width: 62ch;
+      font-size: 1.08rem;
+      color: var(--text-soft);
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 16px;
+      border: 1px solid var(--line);
+      font-family: var(--font-heading);
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .btn:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0 rgba(61, 53, 41, 0.14);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #f2e6ce;
+      border-color: var(--accent);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.18);
+      color: var(--text);
+    }
+
+    .quote {
+      margin-top: 16px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line-soft);
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    .hero-side {
+      display: grid;
+      grid-template-rows: 1fr auto;
+      gap: 22px;
+    }
+
+    .status-card,
+    .spec-card {
+      padding: 28px 26px;
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .stat {
+      padding: 14px;
+      border: 1px solid var(--line-soft);
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .stat-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.16em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 1.5rem;
+    }
+
+    .divider {
+      margin: 28px 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+    }
+
+    .divider::before,
+    .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+
+    .feature-grid,
+    .flow-grid,
+    .resource-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .feature-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .flow-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .resource-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .feature-card,
+    .flow-card,
+    .resource-card,
+    .quickstart {
+      padding: 22px;
+    }
+
+    .feature-card h3,
+    .flow-card h3,
+    .resource-card h3,
+    .quickstart h3,
+    .status-card h3,
+    .spec-card h3 {
+      margin: 0 0 10px;
+      font-family: var(--font-heading);
+      font-size: 0.88rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .feature-card p,
+    .flow-card p,
+    .resource-card p,
+    .quickstart p,
+    .status-card p,
+    .spec-card p {
+      margin: 0;
+      color: var(--text-soft);
+    }
+
+    .kicker {
+      margin-bottom: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .flow-index {
+      display: inline-grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      margin-bottom: 16px;
+      border: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .quickstart-wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 0.72fr);
+      gap: 18px;
+      margin-top: 16px;
+    }
+
+    pre {
+      margin: 16px 0 0;
+      padding: 18px;
+      overflow: auto;
+      background: rgba(61, 53, 41, 0.08);
+      border: 1px solid var(--line-soft);
+      color: var(--accent-strong);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.65;
+    }
+
+    code {
+      font-family: var(--font-mono);
+    }
+
+    .resource-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      justify-content: space-between;
+    }
+
+    .resource-card .btn {
+      width: fit-content;
+    }
+
+    .footer {
+      margin-top: 26px;
+      padding: 18px 0 0;
+      border-top: 1px solid var(--line-soft);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: inset 0 0 0 rgba(74, 107, 58, 0); }
+      50% { box-shadow: inset 0 0 24px rgba(74, 107, 58, 0.12); }
+    }
+
+    @keyframes caretBlink {
+      0%, 49% { border-color: var(--accent); }
+      50%, 100% { border-color: transparent; }
+    }
+
+    @media (max-width: 1040px) {
+      .hero,
+      .quickstart-wrap,
+      .feature-grid,
+      .flow-grid,
+      .resource-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .hero {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .shell {
+        width: min(100vw - 24px, 1160px);
+        padding-top: 14px;
+      }
+
+      .topbar {
+        position: static;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .hero-main,
+      .status-card,
+      .spec-card,
+      .feature-card,
+      .flow-card,
+      .resource-card,
+      .quickstart {
+        padding: 20px;
+      }
+
+      .feature-grid,
+      .flow-grid,
+      .resource-grid,
+      .quickstart-wrap {
+        grid-template-columns: 1fr;
+      }
+
+      .tagline {
+        white-space: normal;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">SG</div>
+        <div class="brand-copy">
+          <h1>ScriptGuard</h1>
+          <p>YoRHa Wrapper Preservation System</p>
+        </div>
+      </div>
+      <div class="status">[ MONITORING ]</div>
+    </header>
+
+    <section class="hero">
+      <article class="panel hero-main">
+        <div class="section-label">Operations Site // Primary Briefing</div>
+        <h2>Keep The Wrapper<span>Replace The Binary</span></h2>
+        <div class="tagline-wrap">
+          <div class="tagline" id="tagline"></div>
+        </div>
+        <p>
+          ScriptGuard is a Rust daemon that watches the paths your editor and automation already depend on,
+          detects when upstream self-updaters overwrite your managed wrapper, and restores your intended state
+          before the operator loses control of the interface surface.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="./demo/">Open Demo Surface</a>
+          <a class="btn btn-secondary" href="https://github.com/YoRHa-Agents/ScriptGuard">View Repository</a>
+          <a class="btn btn-secondary" href="#quickstart">Jump To Quick Start</a>
+        </div>
+        <div class="quote">
+          "Everything that lives is designed to end." ScriptGuard exists to make sure your wrapper chain does not end with the next silent updater.
+        </div>
+      </article>
+
+      <aside class="hero-side">
+        <section class="panel status-card">
+          <div class="kicker">System Snapshot</div>
+          <h3>Operational Readiness</h3>
+          <p>The runtime is built around redirect, verify, and restore. The original path remains stable for editors while the managed state is continuously guarded.</p>
+          <div class="status-grid">
+            <div class="stat">
+              <span class="stat-label">Mode</span>
+              <span class="stat-value">Redirect</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Hash</span>
+              <span class="stat-value">BLAKE3</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Web</span>
+              <span class="stat-value">Axum</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Theme</span>
+              <span class="stat-value">NieR</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel spec-card">
+          <div class="kicker">Key Links</div>
+          <h3>Reference Surface</h3>
+          <p><a href="https://github.com/YoRHa-Agents/ScriptGuard/blob/main/docs/user-guide/en/index.md">User Guide // EN</a></p>
+          <p><a href="https://github.com/YoRHa-Agents/ScriptGuard/blob/main/docs/user-guide/zh/index.md">User Guide // ZH</a></p>
+          <p><a href="https://github.com/YoRHa-Agents/ScriptGuard/blob/main/docs/design/en/architecture.md">Architecture // EN</a></p>
+          <p><a href="https://github.com/YoRHa-Agents/ScriptGuard/releases">Releases</a></p>
+        </section>
+      </aside>
+    </section>
+
+    <div class="divider">Feature Modules</div>
+    <section class="feature-grid">
+      <article class="panel feature-card">
+        <div class="kicker">Module 01</div>
+        <h3>Redirect Mode</h3>
+        <p>Move the real binary into managed storage and leave a wrapper at the path every upstream tool still expects to call.</p>
+      </article>
+      <article class="panel feature-card">
+        <div class="kicker">Module 02</div>
+        <h3>Atomic Restore</h3>
+        <p>Use write-to-temp plus rename so recovery never leaves partial file contents visible to the caller.</p>
+      </article>
+      <article class="panel feature-card">
+        <div class="kicker">Module 03</div>
+        <h3>Version History</h3>
+        <p>Store snapshots in a BLAKE3-addressed content store with pruning policies and rollback-oriented retention.</p>
+      </article>
+      <article class="panel feature-card">
+        <div class="kicker">Module 04</div>
+        <h3>Secrets Surface</h3>
+        <p>Resolve `env://`, `keyring://`, and shell-style keyring references without hard-coding secrets into wrapper templates.</p>
+      </article>
+      <article class="panel feature-card">
+        <div class="kicker">Module 05</div>
+        <h3>Service Integration</h3>
+        <p>Install user-level systemd or LaunchAgent definitions so monitoring survives shell restarts and workstation reboots.</p>
+      </article>
+      <article class="panel feature-card">
+        <div class="kicker">Module 06</div>
+        <h3>NieR Demo UI</h3>
+        <p>Operate through a styled management preview that maps the product surface into Dashboard, Files, Rules, History, Deploy, and Settings.</p>
+      </article>
+    </section>
+
+    <div class="divider">How It Works</div>
+    <section class="flow-grid">
+      <article class="panel flow-card">
+        <div class="flow-index">01</div>
+        <h3>Redirect</h3>
+        <p>Relocate the original executable into `original_store` so the managed wrapper can occupy the original path.</p>
+      </article>
+      <article class="panel flow-card">
+        <div class="flow-index">02</div>
+        <h3>Deploy</h3>
+        <p>Write the wrapper or managed content based on the selected injection method and config rule.</p>
+      </article>
+      <article class="panel flow-card">
+        <div class="flow-index">03</div>
+        <h3>Watch</h3>
+        <p>Use file watching and periodic verification to detect when the managed target no longer matches the intended state.</p>
+      </article>
+      <article class="panel flow-card">
+        <div class="flow-index">04</div>
+        <h3>Restore</h3>
+        <p>Re-apply the managed state with an atomic write path so the wrapper returns without requiring operator intervention.</p>
+      </article>
+    </section>
+
+    <div class="divider" id="quickstart">Quick Start</div>
+    <section class="quickstart-wrap">
+      <article class="panel quickstart">
+        <div class="kicker">Deployment Recipe</div>
+        <h3>Config Template</h3>
+        <p>Start with a minimal `redirect` rule, run a one-shot check, then keep the daemon or service active.</p>
+        <pre><code>version = 3
+
+[global]
+log_level = "info"
+data_dir = "~/.local/share/scriptguard"
+original_store = "~/.local/share/scriptguard/originals"
+hash_check_interval = 60
+debounce_ms = 500
+
+[web]
+enabled = true
+bind = "127.0.0.1"
+port = 9876
+
+[[guard]]
+name = "claude-cli"
+path = "~/.local/bin/claude"
+enabled = true
+method = "redirect"
+wrapper = """
+#!/bin/bash
+export ANTHROPIC_API_KEY="$(env://ANTHROPIC_API_KEY)"
+exec {{original}} "$@"
+"""</code></pre>
+      </article>
+
+      <article class="panel quickstart">
+        <div class="kicker">Operator Steps</div>
+        <h3>Command Surface</h3>
+        <pre><code>scriptguard check
+scriptguard run
+
+# or install a user service
+scriptguard install-service
+
+# inspect state
+scriptguard status
+
+# prune retained versions
+scriptguard prune --keep 10</code></pre>
+      </article>
+    </section>
+
+    <div class="divider">Reference Channels</div>
+    <section class="resource-grid">
+      <article class="panel resource-card">
+        <div>
+          <div class="kicker">Guide</div>
+          <h3>User Guide EN</h3>
+          <p>The English operations manual covering configuration, secrets, service management, and troubleshooting.</p>
+        </div>
+        <a class="btn btn-secondary" href="https://github.com/YoRHa-Agents/ScriptGuard/blob/main/docs/user-guide/en/index.md">Open</a>
+      </article>
+      <article class="panel resource-card">
+        <div>
+          <div class="kicker">Guide</div>
+          <h3>User Guide ZH</h3>
+          <p>The mirrored Chinese handbook for operators who want the same structure and examples in Chinese.</p>
+        </div>
+        <a class="btn btn-secondary" href="https://github.com/YoRHa-Agents/ScriptGuard/blob/main/docs/user-guide/zh/index.md">Open</a>
+      </article>
+      <article class="panel resource-card">
+        <div>
+          <div class="kicker">Design</div>
+          <h3>Architecture</h3>
+          <p>The full design document, data flow, technical decisions, and implementation shaping notes.</p>
+        </div>
+        <a class="btn btn-secondary" href="https://github.com/YoRHa-Agents/ScriptGuard/blob/main/docs/design/en/architecture.md">Open</a>
+      </article>
+      <article class="panel resource-card">
+        <div>
+          <div class="kicker">Runtime</div>
+          <h3>Live Demo</h3>
+          <p>Open the dashboard-style demo surface published from the repository `demo/` directory.</p>
+        </div>
+        <a class="btn btn-primary" href="./demo/">Launch</a>
+      </article>
+    </section>
+
+    <footer class="footer">
+      YoRHa-Agents // ScriptGuard // operational surface for wrapper preservation, file restoration, and post-update continuity.
+    </footer>
+  </div>
+
+  <script>
+    const message = "KEEP THE WRAPPER. REPLACE THE BINARY.";
+    const target = document.getElementById("tagline");
+    let idx = 0;
+
+    function typeTagline() {
+      if (idx <= message.length) {
+        target.textContent = message.slice(0, idx);
+        idx += 1;
+        setTimeout(typeTagline, idx < 18 ? 48 : 32);
+      }
+    }
+
+    typeTagline();
+  </script>
+</body>
+</html>
